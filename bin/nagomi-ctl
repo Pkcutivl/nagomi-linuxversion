@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-PORT=39123
+PORT="${NAGOMI_PORT:-39123}"
 BASE_URL="http://127.0.0.1:${PORT}"
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -8,19 +8,19 @@ show_help() {
 Usage: nagomi-ctl <command> [args]
 
 Commands:
-  weather <mode>     Set weather preset (sunny, sunset, rain, mist, overcast, deep-clear, auto)
+  weather <mode>       Set weather preset (sunny, sunset, rain, mist, overcast, deep-clear, auto)
   rain [on|off|toggle] Toggle or set rain state
-  scatter            Scatter the fish
-  fish <+1|-1>       Adjust fish count
-  status             Show status of daemon and wallpaper
-  start              Start daemon and wallpaper
-  stop               Stop daemon and wallpaper
-  restart            Restart wallpaper
+  scatter              Scatter the fish
+  fish <+1|-1>         Adjust fish count
+  status               Show status of daemon and wallpaper
+  start                Start daemon and wallpaper
+  stop                 Stop daemon and wallpaper
+  restart              Restart wallpaper
 EOF
 }
 
 check_daemon() {
-  if ! pgrep -f "nagomi-daemon" > /dev/null 2>&1; then
+  if ! pgrep -f "${DIR}/bin/nagomi-daemon" > /dev/null 2>&1 && ! pgrep -f "nagomi-daemon" > /dev/null 2>&1; then
     nohup /usr/bin/python3 "${DIR}/bin/nagomi-daemon" > /dev/null 2>&1 &
     sleep 0.3
   fi
@@ -28,24 +28,36 @@ check_daemon() {
 
 send_cmd() {
   check_daemon
-  curl -s "${BASE_URL}/set?$1" > /dev/null 2>&1
+  curl -sf "${BASE_URL}/set?$1" > /dev/null 2>&1
 }
 
 case "$1" in
   weather|w)
     target="$2"
-    if [ -z "$target" ]; then
-      echo "Options: sunny, sunset, rain, mist, overcast, deep-clear, auto"
-      exit 1
-    fi
-    send_cmd "type=weather&value=${target}"
-    echo "Weather set to: ${target}"
+    case "$target" in
+      sunny|sunset|rain|mist|overcast|deep-clear|auto)
+        send_cmd "type=weather&value=${target}"
+        echo "Weather set to: ${target}"
+        ;;
+      *)
+        echo "Options: sunny, sunset, rain, mist, overcast, deep-clear, auto"
+        exit 1
+        ;;
+    esac
     ;;
 
   rain|r)
     action="${2:-toggle}"
-    send_cmd "type=rain&value=${action}"
-    echo "Rain: ${action}"
+    case "$action" in
+      on|off|toggle)
+        send_cmd "type=rain&value=${action}"
+        echo "Rain: ${action}"
+        ;;
+      *)
+        echo "Options: on, off, toggle"
+        exit 1
+        ;;
+    esac
     ;;
 
   scatter|s)
@@ -55,6 +67,10 @@ case "$1" in
 
   fish|f)
     delta="${2:-1}"
+    if [[ ! "$delta" =~ ^[+-]?[0-9]+$ ]] || [ "$delta" -eq 0 ]; then
+      echo "Fish delta must be a non-zero integer (e.g. +1 or -1)."
+      exit 1
+    fi
     send_cmd "type=koi-count&delta=${delta}"
     echo "Fish count adjusted (${delta})"
     ;;

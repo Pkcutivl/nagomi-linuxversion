@@ -47,18 +47,28 @@ lotus leaves, flowers, and shadow strength.
 
 ## Linux Version
 
-Live wallpaper for Wayland (Niri, Hyprland, Sway) with auto day/night cycle, live weather sync, and CLI control.
+Runs as a Wayland live wallpaper (tested on Niri, Hyprland, and Sway via `wewa`) with a local SSE bridge (`nagomi-daemon`) and CLI controller (`nagomi-ctl`).
+
+Requirements: `wewa`, `python3`, and Node.js.
 
 ### Install & Run
+
 ```bash
 ./install.sh
 nagomi-ctl start
 ```
 
+`install.sh` copies `nagomi-ctl` and `nagomi-daemon` into `~/.local/bin` and builds `dist/` if needed.
+
 ### CLI Controls
+
 ```bash
-nagomi-ctl weather [sunny|sunset|rain|auto]
+nagomi-ctl weather [sunny|sunset|rain|mist|overcast|deep-clear|auto]
 nagomi-ctl rain [on|off|toggle]
+nagomi-ctl fish [+1|-1]
 nagomi-ctl scatter
+nagomi-ctl status
 nagomi-ctl stop
 ```
+
+In `auto` mode, `src/linux-mod.ts` syncs weather conditions via Open-Meteo every 30 minutes and shifts presets by local time of day (`mist` at dawn, `sunny` during the day, `sunset` in the evening, `deep-clear` at night).

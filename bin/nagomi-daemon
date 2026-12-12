@@ -9,14 +9,21 @@ import threading
 import time
 import urllib.parse
 
-PORT = 39123
+PORT = int(os.environ.get("NAGOMI_PORT", "39123"))
 CLIENTS = set()
 CLIENTS_LOCK = threading.Lock()
 STATE = {
     "weather": "auto",
-    "rain": False,
+    "rain": None,
     "last_event": None,
 }
+
+
+def send_sse_event(client, payload):
+    data_str = f"data: {json.dumps(payload)}\n\n".encode("utf-8")
+    client.write(data_str)
+    client.flush()
+
 
 class SSEHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, format, *args):
@@ -43,6 +50,10 @@ class SSEHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
 
             self.wfile.write(b": connected\n\n")
+            if STATE["weather"] != "auto":
+                send_sse_event(self.wfile, {"type": "weather", "value": STATE["weather"]})
+            if isinstance(STATE["rain"], bool):
+                send_sse_event(self.wfile, {"type": "rain", "value": STATE["rain"]})
             self.wfile.flush()
 
             with CLIENTS_LOCK:
@@ -66,19 +77,22 @@ class SSEHandler(http.server.BaseHTTPRequestHandler):
 
             payload = {"type": cmd_type, "value": val, "delta": delta}
             STATE["last_event"] = payload
-            if cmd_type == "weather":
+            if cmd_type == "weather" and val:
                 STATE["weather"] = val
             elif cmd_type == "rain":
-                STATE["rain"] = val
+                if val in ("on", "true", "1"):
+                    STATE["rain"] = True
+                elif val in ("off", "false", "0"):
+                    STATE["rain"] = False
+                elif val == "toggle" and isinstance(STATE["rain"], bool):
+                    STATE["rain"] = not STATE["rain"]
 
-            data_str = f"data: {json.dumps(payload)}\n\n".encode("utf-8")
             with CLIENTS_LOCK:
                 dead = set()
                 for client in CLIENTS:
                     try:
-                        client.write(data_str)
-                        client.flush()
-                    except:
+                        send_sse_event(client, payload)
+                    except (BrokenPipeError, ConnectionResetError, OSError):
                         dead.add(client)
                 CLIENTS.difference_update(dead)
 
